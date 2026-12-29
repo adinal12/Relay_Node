@@ -1,25 +1,83 @@
 <!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kontrol Relay</title>
 <style>body{font-family:sans-serif;max-width:480px;margin:0 auto;padding:16px;min-height:100vh;box-sizing:border-box;color:#fff;background:linear-gradient(150deg,#1d2b64,#5b3b8c,#0f7c8c) fixed}
-#w{display:grid;grid-template-columns:1fr 1fr;gap:12px}.g{background:#ffffff1f;border:1px solid #ffffff59;border-radius:22px;padding:14px;min-height:70px;cursor:pointer}
-.g.on{background:#2ecc7199}input,button{font-size:16px;border-radius:12px;border:1px solid #fff6;padding:8px 12px;margin:0 4px 8px 0;background:#ffffff26;color:#fff}input{width:100%;box-sizing:border-box}input::placeholder{color:#ddd}</style>
-<h2>Kontrol Relay</h2><p id="st">Belum tersambung</p>
-<button id="aon">Semua ON</button><button id="aoff">Semua OFF</button><div id="w"></div>
-<details id="cfg"><summary>Pengaturan server</summary><p><input id="h" placeholder="Host broker" value="b3606006.aka.ap-southeast-1.emqxsl.com"><input id="u" placeholder="Username"><input id="p" type="password" placeholder="Password"><input id="b" value="relay-nodenano"><button id="sv">Simpan</button></p></details>
+.g,details{background:#ffffff1f;border:1px solid #ffffff59;border-radius:22px;box-shadow:0 8px 24px #0004,inset 0 1px #fff6;padding:14px}
+header{display:flex;justify-content:space-between;align-items:center}header a{color:#fff;text-decoration:none;font-size:28px;padding:0 10px}
+#w{display:grid;grid-template-columns:1fr 1fr;gap:12px}#w .g{cursor:pointer;display:flex;flex-direction:column;justify-content:space-between;gap:8px;min-height:90px}
+.g.on{background:#ffffff59;box-shadow:0 0 22px #7ff6}small{opacity:.8}
+.sw{width:56px;height:30px;border-radius:15px;background:#0006;position:relative;cursor:pointer}.sw:after{content:"";position:absolute;width:24px;height:24px;top:3px;left:3px;border-radius:12px;background:#fff;transition:.2s}
+.on .sw{background:#2ecc71}.on .sw:after{left:29px}
+nav{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+button,input,select,textarea{font-size:16px;border-radius:12px;border:1px solid #fff6;padding:9px 12px;margin:3px 0;background:#ffffff26;color:#fff;max-width:100%;box-sizing:border-box}
+input:not([type=checkbox]):not([type=time]),textarea{width:100%}
+option{color:#000}button.sel{background:#fff;color:#223}details,.box{margin-top:12px}summary{cursor:pointer}input::placeholder,textarea::placeholder{color:#ddd}
+label.d{display:inline-block;margin:4px 6px 0 0;font-size:14px}td{padding:3px 8px 3px 0;vertical-align:top}[hidden]{display:none!important}header h2 a{font-size:inherit}</style>
+<div id="home"><header><h2>Kontrol Relay</h2><a href="#cfg">&#8942;</a></header><p id="st">Belum tersambung</p>
+<p><button id="aon">Semua ON</button> <button id="aoff">Semua OFF</button></p>
+<div class="g box" id="fxb" hidden><b>Running LED</b><br><select id="fx"></select> <button id="go">Mulai</button> <button id="stop">Stop</button></div>
+<nav id="tab"></nav><div id="w"></div></div>
+
+<div id="swv" hidden><header><a href="#">&#8592;</a><h2 id="jd">Switch</h2><span></span></header>
+<div class="g box"><b>Nama dan ruang</b><br><input id="nm" maxlength="10" placeholder="Nama switch"><br>Ruang <select id="rm"></select><br>Tombol fisik <select id="bt"></select></div>
+<div class="g box"><b>Timer mati otomatis</b><br><input id="tm" type="number" min="0" max="65535"><small>detik setelah ON (0 = tidak dipakai, 300 = 5 menit)</small></div>
+<p><button id="sv">Simpan nama dan timer</button></p>
+<div class="g box"><b>Jadwal</b><div id="jw">Memuat...</div></div><p><button id="sj">Simpan jadwal</button></p></div>
+
+<div id="cfgv" hidden><header><a href="#">&#8592;</a><h2>Konfigurasi</h2><span></span></header>
+<details id="di"><summary>Info sistem</summary><table id="in"></table></details>
+<details><summary>Urutan ON/OFF dan running LED</summary><p>Jeda nyala berurutan (ms, 0 = serentak)<input id="t1" type="number">Jeda mati berurutan (ms, 0 = serentak)<input id="t2" type="number">Kecepatan animasi (ms, kecil = cepat)<input id="t3" type="number"><label><input id="sh" type="checkbox"> Tampilkan running LED di halaman depan</label><br><button id="ts">Simpan</button></p></details>
+<details><summary>Ruang dan jumlah IC</summary><p><select id="ri"></select><input id="rn" maxlength="10" placeholder="Nama ruang"><button id="rsv">Simpan nama ruang</button></p><p>Jumlah IC 74HC595 <select id="ic"></select></p></details>
+<details id="srv"><summary>Pengaturan server</summary><p><input id="h" placeholder="Host broker" value="b3606006.aka.ap-southeast-1.emqxsl.com"><input id="u" placeholder="Username"><input id="p" type="password" placeholder="Password"><input id="b" value="relay-nodenano"><button id="svr">Simpan</button></p></details>
+<p><small>Wi-Fi, MQTT node, zona waktu, password halaman dan update firmware diatur lewat web lokal.</small></p></div>
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script>
-var $=function(i){return document.getElementById(i)},K=['h','u','p','b'],c,base,online=false;
-K.forEach(function(k){var v=localStorage.getItem('nr_'+k);if(v)$(k).value=v});
-function send(q){if(c&&c.connected&&online)c.publish(base+'/cmd',q)}
-function draw(t){var x=t.slice(2).split(';'),n=x[0]*8,R=x[1].split(','),w=$('w');w.innerHTML='';
-x.slice(2,2+n).forEach(function(s,i){var a=s.split(','),d=document.createElement('div'),h=document.createElement('b'),r=document.createElement('p');
-d.className=+a[0]?'g on':'g';h.textContent=a[5]||'Relay '+(i+1);r.textContent=+a[1]?(R[a[1]-1]||'Ruang '+a[1]):'Tanpa ruang';
-d.append(h,r);d.onclick=function(){send('@V '+(i+1)+' '+(+a[0]?0:100))};w.appendChild(d)})}
-function connect(){if(!$('h').value){$('cfg').open=true;return}if(c)c.end(true);base=$('b').value;online=false;$('w').innerHTML='';
+function $(i){return document.getElementById(i)}
+function el(t,h,to){var e=document.createElement(t);if(h)e.textContent=h;if(to)to.appendChild(e);return e}
+function clean(s){return s.replace(/[^A-Za-z0-9 _-]/g,'')}
+function fill(s,a,v){s.innerHTML='';a.forEach(function(o){s.add(new Option(o[1],o[0]))});if(v!==undefined)s.value=v}
+var K=['h','u','p','b'],H=['Min','Sen','Sel','Rab','Kam','Jum','Sab'],c,base,D,online=false,room=0,sel=0,filled=false,rows=[];
+function send(q){if(c&&c.connected&&online){c.publish(base+'/cmd',q);return true}alert('Node belum online');return false}
+function cmd(q){if(send(q))alert('Dikirim ke node')}
+function parse(t){var x=t.slice(2).split(';'),N=x[0]*8;return{N:N,S:x[2+N].split(',').map(Number),R:x[1].split(','),P:x.slice(2,2+N).map(function(s){var a=s.split(',');return{v:+a[0],room:+a[1],btn:+a[2],tm:+a[3],name:a[5]||''}})}}
+function rooms(){var g=[];for(var k=1;k<=8;k++)g.push([k,D.R[k-1]||'Ruang '+k]);return g}
+function draw(){if(!D)return;$('fxb').hidden=!D.S[3];var t=$('tab');t.innerHTML='';
+if(D.R.some(Boolean))for(var k=0;k<=8;k++){if(k&&!D.R[k-1])continue;(function(k){var b=el('button',k?D.R[k-1]:'Semua',t);if(k==room)b.className='sel';b.onclick=function(){room=k;draw()}})(k)}
+var w=$('w');w.innerHTML='';D.P.forEach(function(p,i){if(room&&p.room!=room)return;var d=el('div','',w);d.className=p.v?'g on':'g';
+var h=el('div','',d);el('b',p.name||'Relay '+(i+1),h);el('br','',h);el('small',(p.room?D.R[p.room-1]||'Ruang '+p.room:'Tanpa ruang')+(p.tm?' | '+p.tm+' dtk':''),h);
+var s=el('div','',d);s.className='sw';s.onclick=function(e){e.stopPropagation();send('@V '+(i+1)+' '+(p.v?0:100))};
+d.onclick=function(){location.hash='sw'+(i+1)}})}
+// isian form hanya diisi sekali, supaya ketikan tidak tertimpa
+function form(){if(!D||filled)return;
+if(sel&&D.P[sel-1]){var p=D.P[sel-1];$('jd').textContent=p.name||'Relay '+sel;$('nm').value=p.name;$('tm').value=p.tm;fill($('rm'),[[0,'Tanpa ruang']].concat(rooms()),p.room);
+var b=[[0,'Tidak ada']];for(var n=6;n<19;n++)if(n!=13)b.push([n,n>13?'A'+(n-14):'D'+n]);fill($('bt'),b,p.btn)}
+$('t1').value=D.S[0];$('t2').value=D.S[1];$('t3').value=D.S[2];$('sh').checked=!!D.S[3];
+fill($('ri'),rooms(),+$('ri').value||1);$('rn').value=D.R[$('ri').value-1];fill($('ic'),[1,2,3,4,5,6].map(function(x){return[x,x+' IC = '+x*8+' relay']}),D.N/8);filled=true}
+function sched(a){var w=$('jw');w.innerHTML='';rows=a.map(function(s){var d=el('p','',w),j=el('input','',d);j.type='time';
+j.value=('0'+Math.floor(s[0]/60)).slice(-2)+':'+('0'+s[0]%60).slice(-2);var act=el('select','',d);fill(act,[[0,'Tidak dipakai'],[1,'ON'],[2,'OFF']],s[2]);el('br','',d);
+var hari=H.map(function(n,i){var l=el('label','',d);l.className='d';var x=el('input','',l);x.type='checkbox';x.checked=s[2]?!!(s[1]&1<<i):true;l.append(n);return x});return{j:j,a:act,h:hari}})}
+function ask(){if(!online)return;if(sel)c.publish(base+'/cmd','S?'+sel);if($('di').open)c.publish(base+'/cmd','I?')}
+function view(){var m=location.hash.match(/^#sw(\d+)/),cf=location.hash=='#cfg';sel=m?+m[1]:0;filled=false;rows=[];$('jw').textContent='Memuat...';
+$('home').hidden=!!(sel||cf);$('swv').hidden=!sel;$('cfgv').hidden=!cf;form();draw();ask();scrollTo(0,0)}
+function connect(){if(!$('u').value){location.hash='cfg';$('srv').open=true;return}if(c)c.end(true);base=$('b').value;online=false;D=null;$('w').innerHTML='';
 c=mqtt.connect('wss://'+$('h').value+':8084/mqtt',{username:$('u').value,password:$('p').value});
-c.on('connect',function(){$('st').textContent='Tersambung, menunggu node';c.subscribe([base+'/online',base+'/status'])});
-c.on('message',function(t,m){m=m.toString();if(t==base+'/online'){online=m=='1';$('st').textContent=online?'Node online':'Node offline'}else draw(m)});
+c.on('connect',function(){$('st').textContent='Tersambung, menunggu node';c.subscribe(['/online','/status','/sched','/info','/reply'].map(function(x){return base+x}))});
+c.on('message',function(t,m){m=m.toString();var k=t.slice(base.length);
+if(k=='/online'){online=m=='1';$('st').textContent=online?'Node online':'Node offline';if(online){c.publish(base+'/cmd','@?');ask()}}
+else if(k=='/status'){D=parse(m);draw();form()}
+else if(k=='/sched'){var i=m.indexOf(';');if(+m.slice(0,i)==sel)sched(JSON.parse(m.slice(i+1)))}
+else if(k=='/reply')alert(m);
+else{var o=JSON.parse(m),tb=$('in');tb.innerHTML='';for(var n in o){var tr=el('tr','',tb);el('td',n,tr);el('td',o[n],tr)}}});
 c.on('close',function(){online=false;$('st').textContent='Terputus dari server'})}
-$('sv').onclick=function(){K.forEach(function(k){localStorage.setItem('nr_'+k,$(k).value.trim());$(k).value=$(k).value.trim()});$('cfg').open=false;connect()};
-$('aon').onclick=function(){send('@A 0 100')};$('aoff').onclick=function(){send('@A 0 0')};
-connect();
+fill($('fx'),'Demo semua,Running,Mundur,Bolak-balik,Bertumpuk,Isi-kosongkan,Tengah ke pinggir,Pinggir ke tengah,Ganjil-genap,Kedip,Theater chase,Hujan,Kelap-kelip,Hitung biner,Ular,Silang,Isi acak'.split(',').map(function(n,i){return[i||17,n]}));
+$('aon').onclick=function(){send('@A '+room+' 100')};$('aoff').onclick=function(){send('@A '+room+' 0')};
+$('go').onclick=function(){send('@M '+$('fx').value)};$('stop').onclick=function(){send('@M 0')};
+$('sv').onclick=function(){if(filled)cmd('@C '+sel+' '+$('rm').value+' '+$('bt').value+' '+(+$('tm').value||0)+' '+clean($('nm').value))};
+$('sj').onclick=function(){if(rows.length)send('S='+sel+';'+rows.map(function(r){var t=(r.j.value||'00:00').split(':'),m=0;r.h.forEach(function(x,i){if(x.checked)m|=1<<i});return(t[0]*60+ +t[1])+','+m+','+r.a.value}).join(';')+';')};
+$('ri').onchange=function(){if(D)$('rn').value=D.R[$('ri').value-1]};
+$('rsv').onclick=function(){cmd('@R '+$('ri').value+' '+clean($('rn').value))};
+$('ic').onchange=function(){cmd('@N '+$('ic').value)};
+$('ts').onclick=function(){if(filled)cmd('@T '+(+$('t1').value||0)+' '+(+$('t2').value||0)+' '+(+$('t3').value||150)+' '+($('sh').checked?1:0))};
+$('di').ontoggle=ask;
+$('svr').onclick=function(){K.forEach(function(k){$(k).value=$(k).value.trim();localStorage.setItem('nr_'+k,$(k).value)});location.hash='';connect()};
+K.forEach(function(k){var v=localStorage.getItem('nr_'+k);if(v)$(k).value=v});
+onhashchange=view;view();connect();
 </script>
