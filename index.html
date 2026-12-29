@@ -1,0 +1,25 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kontrol Relay</title>
+<style>body{font-family:sans-serif;max-width:480px;margin:0 auto;padding:16px;min-height:100vh;box-sizing:border-box;color:#fff;background:linear-gradient(150deg,#1d2b64,#5b3b8c,#0f7c8c) fixed}
+#w{display:grid;grid-template-columns:1fr 1fr;gap:12px}.g{background:#ffffff1f;border:1px solid #ffffff59;border-radius:22px;padding:14px;min-height:70px;cursor:pointer}
+.g.on{background:#2ecc7199}input,button{font-size:16px;border-radius:12px;border:1px solid #fff6;padding:8px 12px;margin:0 4px 8px 0;background:#ffffff26;color:#fff}input{width:100%;box-sizing:border-box}input::placeholder{color:#ddd}</style>
+<h2>Kontrol Relay</h2><p id="st">Belum tersambung</p>
+<button id="aon">Semua ON</button><button id="aoff">Semua OFF</button><div id="w"></div>
+<details id="cfg"><summary>Pengaturan server</summary><p><input id="h" placeholder="Host broker" value="b3606006.aka.ap-southeast-1.emqxsl.com"><input id="u" placeholder="Username"><input id="p" type="password" placeholder="Password"><input id="b" value="relay-nodenano"><button id="sv">Simpan</button></p></details>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<script>
+var $=function(i){return document.getElementById(i)},K=['h','u','p','b'],c,base,online=false;
+K.forEach(function(k){var v=localStorage.getItem('nr_'+k);if(v)$(k).value=v});
+function send(q){if(c&&c.connected&&online)c.publish(base+'/cmd',q)}
+function draw(t){var x=t.slice(2).split(';'),n=x[0]*8,R=x[1].split(','),w=$('w');w.innerHTML='';
+x.slice(2,2+n).forEach(function(s,i){var a=s.split(','),d=document.createElement('div'),h=document.createElement('b'),r=document.createElement('p');
+d.className=+a[0]?'g on':'g';h.textContent=a[5]||'Relay '+(i+1);r.textContent=+a[1]?(R[a[1]-1]||'Ruang '+a[1]):'Tanpa ruang';
+d.append(h,r);d.onclick=function(){send('@V '+(i+1)+' '+(+a[0]?0:100))};w.appendChild(d)})}
+function connect(){if(!$('h').value){$('cfg').open=true;return}if(c)c.end(true);base=$('b').value;online=false;$('w').innerHTML='';
+c=mqtt.connect('wss://'+$('h').value+':8084/mqtt',{username:$('u').value,password:$('p').value});
+c.on('connect',function(){$('st').textContent='Tersambung, menunggu node';c.subscribe([base+'/online',base+'/status'])});
+c.on('message',function(t,m){m=m.toString();if(t==base+'/online'){online=m=='1';$('st').textContent=online?'Node online':'Node offline'}else draw(m)});
+c.on('close',function(){online=false;$('st').textContent='Terputus dari server'})}
+$('sv').onclick=function(){K.forEach(function(k){localStorage.setItem('nr_'+k,$(k).value.trim());$(k).value=$(k).value.trim()});$('cfg').open=false;connect()};
+$('aon').onclick=function(){send('@A 0 100')};$('aoff').onclick=function(){send('@A 0 0')};
+connect();
+</script>
